@@ -51,6 +51,15 @@ def command_handler(args, service, actor):
         return {"events": service.events(actor, args.after)}
     if command == "measurements":
         return service.measurements(actor, args.generation)
+    if command == "replay":
+        return service.replay_file(actor, args.input, key=args.key)
+    if command == "replay-ledger":
+        return service.replay_ledger(actor, generation=args.generation, after=args.after,
+                                     limit=args.limit)
+    if command == "replay-verify":
+        return service.replay_verify(actor, args.record_id)
+    if command == "replay-generation":
+        return service.replay_generation(actor, args.generation)
     body = input_file(args.input)
     if command == "search":
         return service.search(actor, body, args.observe)

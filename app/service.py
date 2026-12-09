@@ -1,9 +1,9 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, inventory, journal, observability, policies, replay, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
 from app.errors import BusinessError
-from app.jsoncodec import integer, object_value
+from app.jsoncodec import digest, integer, object_value
 import platform
 from app.mutations import operate
 from app.search import live_search
@@ -75,6 +75,69 @@ class CatalogService:
         actor.require("feedback")
         with self.store.transaction(write=True) as db:
             return feedback.record(db, actor.name, payload)
+
+    def replay(self, actor, payload, key=None):
+        """Replay an inline ``{"queries": [...]}`` batch into the ledger.
+
+        ``queries`` may be a list/tuple (bounded) or any streaming iterable
+        (e.g. a generator reading a file) so 50k inquiries never accumulate.
+        A bare list/iterable or a path string is accepted as a convenience.
+        """
+        actor.require("search")
+        if isinstance(payload, (str, bytes)):
+            path = payload.decode() if isinstance(payload, bytes) else payload
+            return self.replay_file(actor, path, key=key)
+        if isinstance(payload, (list, tuple)) or (
+                not isinstance(payload, dict) and hasattr(payload, "__iter__")):
+            payload = {"queries": payload, "source": "inline"}
+        payload = object_value(payload, "replay payload")
+        queries = payload.get("queries")
+        if queries is None:
+            path = payload.get("input") or payload.get("path") or payload.get("file")
+            if path is not None:
+                return self.replay_file(actor, path, key=key)
+            raise BusinessError("Replay payload must contain queries or an input path")
+        if isinstance(queries, (list, tuple)):
+            if not 1 <= len(queries) <= replay.MAX_INLINE_QUERIES:
+                raise BusinessError(f"Supply between 1 and {replay.MAX_INLINE_QUERIES} inquiries")
+            for query in queries:
+                if type(query) is not dict:
+                    raise BusinessError("Every replay entry must be an inquiry object")
+            content_identity = digest(["replay", payload.get("source", "inline"), queries])
+        elif isinstance(queries, (str, bytes, dict)) or not hasattr(queries, "__iter__"):
+            raise BusinessError("queries must be a list of inquiries or an iterable stream")
+        else:
+            content_identity = None
+        return replay.run_replay(self.store, actor.name, queries,
+                                 source=payload.get("source", "inline"), key=key,
+                                 content_identity=content_identity)
+
+    def replay_file(self, actor, path, key=None):
+        """Stream a replay file (JSON array / queries object / JSON Lines)."""
+        actor.require("search")
+        if not isinstance(path, str) or not path.strip() or len(path) > 4096:
+            raise BusinessError("Replay input path is invalid")
+        return replay.run_replay_file(self.store, actor.name, path.strip(), key=key)
+
+    def replay_ledger(self, actor, generation=None, after=0, limit=50, inquiry_key=None):
+        actor.require("search")
+        return replay.list_records(self.store, generation=generation, after=after,
+                                   limit=limit, inquiry_key=inquiry_key)
+
+    def replay_verify(self, actor, record_id):
+        actor.require("search")
+        return replay.verify_record(self.store, record_id)
+
+    def replay_generation(self, actor, generation):
+        actor.require("search")
+        return replay.generation_summary(self.store, integer(generation, "generation", 1))
+
+    # Compatibility aliases for callers using the feature/module vocabulary.
+    def replay_inquiries(self, actor, payload, key=None):
+        return self.replay(actor, payload, key=key)
+
+    def run_replay(self, actor, payload, key=None):
+        return self.replay(actor, payload, key=key)
 
     def edit(self, actor, action, body, key):
         actor.require("publish" if action in {"publish", "rollback"} else

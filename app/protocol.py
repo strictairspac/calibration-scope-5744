@@ -55,6 +55,14 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path == "/v1/replays":
+        return service.replay_ledger(
+            actor,
+            generation=query_integer(query, "generation", optional=True),
+            after=query_integer(query, "after", 0),
+            limit=query_integer(query, "limit", 50))
+    if path.startswith("/v1/replays/"):
+        return service.replay_verify(actor, path[len("/v1/replays/"):])
     raise Missing("No such endpoint")
 
 
@@ -65,6 +73,10 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path == "/v1/replay":
+        return service.replay(actor, payload, key=key)
+    if path == "/v1/replay-verify":
+        return service.replay_verify(actor, payload.get("record_id"))
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:

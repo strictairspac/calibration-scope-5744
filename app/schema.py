@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -76,7 +76,38 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+CREATE TABLE IF NOT EXISTS replay_batches (
+    batch_id TEXT PRIMARY KEY,
+    actor TEXT NOT NULL,
+    generation INTEGER NOT NULL REFERENCES releases(generation),
+    revision INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0,
+    inserted INTEGER NOT NULL DEFAULT 0,
+    reused INTEGER NOT NULL DEFAULT 0,
+    failed INTEGER NOT NULL DEFAULT 0,
+    elapsed_seconds REAL NOT NULL DEFAULT 0,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS replay_records (
+    ledger_no INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id TEXT NOT NULL UNIQUE,
+    batch_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    generation INTEGER NOT NULL REFERENCES releases(generation),
+    inquiry_key TEXT NOT NULL,
+    canonical_query TEXT NOT NULL,
+    result TEXT NOT NULL,
+    result_digest TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (generation, inquiry_key)
+);
+CREATE VIEW IF NOT EXISTS replay_ledger AS
+    SELECT *, record_id AS id
+    FROM replay_records;
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);
+CREATE INDEX IF NOT EXISTS replay_records_generation ON replay_records(generation, ledger_no);
+CREATE INDEX IF NOT EXISTS replay_records_batch ON replay_records(batch_id);
 """

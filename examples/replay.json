@@ -1,0 +1,31 @@
+{
+  "batch": "pressure-range-unit-equivalence",
+  "queries": [
+    {
+      "model": "DG20",
+      "method": "pressure",
+      "low": 0.5,
+      "high": 19,
+      "unit": "kPa",
+      "due": "2027-03-01",
+      "max_uncertainty": 40
+    },
+    {
+      "model": "dg-20",
+      "method": "pressure",
+      "low": "500",
+      "high": "19000",
+      "unit": "Pa",
+      "due": "2027-03-01",
+      "max_uncertainty": 40
+    },
+    {
+      "method": "pressure",
+      "low": 0,
+      "high": 20,
+      "unit": "kPa",
+      "due": "2027-03-01",
+      "max_uncertainty": 40
+    }
+  ]
+}

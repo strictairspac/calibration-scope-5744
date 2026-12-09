@@ -4,6 +4,59 @@ from decimal import Decimal, InvalidOperation
 import re
 
 
+# All validated endpoints carry at most nine fractional digits in their entered
+# unit. Scaling to the base unit (Pa/N) only shifts the decimal point, so a
+# fixed-point scale of 10**9 base units represents every legal endpoint exactly
+# as a Python integer.
+FIXED_EXP = 9
+FIXED_SCALE = 10 ** FIXED_EXP
+
+
+def canonical_text(value):
+    """Render a Decimal as one canonical plain decimal string.
+
+    Equivalent physical ranges entered as ``0.1 kPa`` and ``100 Pa`` produce
+    Decimals with different exponents (``100.0`` vs ``100``); normalizing and
+    formatting without scientific notation makes the ledger wording identical.
+    """
+    if not isinstance(value, Decimal):
+        raise ValueError("量程端点须是数字")
+    return format(value.normalize(), "f")
+
+
+def to_fixed(value):
+    """Exact integer fixed-point representation at FIXED_SCALE base units."""
+    return int(value.scaleb(FIXED_EXP))
+
+
+def fixed_text(value):
+    """Inverse of :func:`to_fixed` with trailing zero fractional digits removed."""
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    digits = str(abs(value))
+    if len(digits) <= FIXED_EXP:
+        digits = digits.zfill(FIXED_EXP + 1)
+    whole, fraction = digits[:-FIXED_EXP], digits[-FIXED_EXP:].rstrip("0")
+    return sign + whole + ("." + fraction if fraction else "")
+
+
+def fixed_from_text(text):
+    """Parse a canonical plain decimal string (base units) into fixed point."""
+    if not isinstance(text, str) or not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        raise ValueError("量程端点无法解析")
+    negative = text.startswith("-")
+    if negative:
+        text = text[1:]
+    if "." in text:
+        whole, fraction = text.split(".", 1)
+        fraction = (fraction + "0" * FIXED_EXP)[:FIXED_EXP]
+    else:
+        whole, fraction = text, "0" * FIXED_EXP
+    result = int(whole or "0") * FIXED_SCALE + int(fraction or "0")
+    return -result if negative else result
+
+
 UNITS = {"pa": ("pressure", 1), "kpa": ("pressure", 1000), "mpa": ("pressure", 1000000),
          "n": ("force", 1), "kn": ("force", 1000)}
 

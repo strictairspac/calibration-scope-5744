@@ -17,6 +17,9 @@
 | POST | /v1/publish | revision、expected_generation、可选校验字段 |
 | POST | /v1/rollback | expected_generation、target_generation |
 | POST | /v1/operate | command、payload、expected_generation |
+| POST | /v1/replay | `{"queries":[...]}` 小批量回放，写入代次台账；可选 Idempotency-Key |
+| GET | /v1/replays | 台账分页：generation、after、limit、inquiry_key |
+| GET | /v1/replays/{record_id} | 用记录所属代次快照重算并核对摘要 |
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 
